@@ -66,6 +66,19 @@ Speakers:
 Name “Speaker C” once, and the voice is recognized in the next recordings. How the pieces fit together, from recording
 to AI summary: [workflow](https://transcriber.teconomix.net/en/workflow.html?k=gh-example).
 
+## Use it from Claude and other AI agents (MCP)
+
+The installation includes an MCP server, `transcriber-mcp`. Your agent can then transcribe files, find and read
+transcripts, name speakers, maintain the glossary and create minutes – transcription and speaker recognition stay on
+the Mac. Every summary template is also offered as a prompt (in Claude Desktop e.g. `/protokoll`).
+
+```bash
+claude mcp add --scope user transcriber -- ~/.local/share/transcriber/venvs/app/bin/transcriber-mcp
+```
+
+Claude Desktop and other stdio clients: same program path. Keep in mind that whatever a cloud agent reads goes to its
+provider. Tools, setup and limits: [transcripts for AI agents](https://transcriber.teconomix.net/en/mcp-transcripts.html?k=gh-mcp).
+
 ## Guides
 
 - [Transcribe interviews](https://transcriber.teconomix.net/en/transcribe-interviews.html?k=gh-guides) – research and journalism, with timestamps

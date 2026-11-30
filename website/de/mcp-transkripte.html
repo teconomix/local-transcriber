@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lokale Transkripte für Claude und andere KI-Agenten – ein MCP-Server auf dem Mac | Local Transcriber</title>
+  <meta name="description" content="Local Transcriber bringt einen MCP-Server mit: Claude Desktop, Claude Code und andere MCP-Programme können Aufnahmen transkribieren, Transkripte finden und lesen, Sprecher benennen und Protokolle erstellen – Transkription und Sprechererkennung bleiben auf dem Mac. Kostenlos und Open Source.">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Local Transcriber">
+  <meta property="og:title" content="Lokale Transkripte für Claude und andere KI-Agenten – ein MCP-Server auf dem Mac">
+  <meta property="og:description" content="Gespräche aus dem KI-Agenten heraus transkribieren, durchsuchen und auswerten – die Transkription bleibt auf dem Mac. Kostenlos und Open Source.">
+  <meta property="og:url" content="https://transcriber.teconomix.net/de/mcp-transkripte.html">
+  <meta property="og:image" content="https://transcriber.teconomix.net/assets/og-de.png">
+  <meta property="og:locale" content="de_AT">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="https://transcriber.teconomix.net/de/mcp-transkripte.html">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css?v=0.16.1">
+  <link rel="alternate" hreflang="de" href="https://transcriber.teconomix.net/de/mcp-transkripte.html">
+  <link rel="alternate" hreflang="en" href="https://transcriber.teconomix.net/en/mcp-transcripts.html">
+  <script src="../script.js?v=0.16.1" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../assets/icon.svg" alt="" width="28" height="28">Local Transcriber</a>
+    <nav class="nav" aria-label="Hauptnavigation"><a class="opt" href="./?k=seo-mcp-de">Zur Startseite</a><a class="lang" href="../en/mcp-transcripts.html" hreflang="en" lang="en">English</a></nav>
+  </div>
+</header>
+
+<main class="legal article wrap">
+  <h1>Lokale Transkripte für Claude und andere KI-Agenten – ein MCP-Server auf dem Mac</h1>
+  <p class="article-lead">„Was haben wir im Kickoff am Dienstag vereinbart?“ – mit Local Transcriber kann dein KI-Agent das aus deinen eigenen Aufnahmen beantworten. Die App bringt einen MCP-Server mit (<code>transcriber-mcp</code>). Claude Desktop, Claude Code und andere Programme, die lokale MCP-Server starten, können damit Aufnahmen transkribieren, Transkripte finden und lesen, Sprecher benennen und Protokolle erstellen. Transkription und Sprechererkennung laufen auf dem Mac selbst.</p>
+
+  <h2>Was der Agent damit kann</h2>
+  <ul>
+    <li><strong>Transkribieren:</strong> <code>transcribe</code> schickt eine Datei durch denselben Ablauf wie die App – Whisper large-v3-turbo, Sprechertrennung mit pyannote, Abgleich mit den bekannten Stimmen. Das Transkript landet neben der Audiodatei.</li>
+    <li><strong>Finden und lesen:</strong> <code>recent_transcripts</code> (neueste zuerst, wahlweise mit Suchbegriff) und <code>read_transcript</code>.</li>
+    <li><strong>Wer ist wer:</strong> <code>who</code>, <code>name_speaker</code>, <code>confirm_speakers</code>, <code>list_speakers</code>. Eine einmal benannte Stimme wird in späteren Aufnahmen wiedererkannt.</li>
+    <li><strong>Glossar:</strong> <code>show_glossary</code>, <code>add_to_glossary</code>, <code>apply_glossary</code> – zum Beispiel „da steht Kali statt KI, merk dir das“ ergänzt die Schreibweise für künftige Transkripte und korrigiert das aktuelle.</li>
+    <li><strong>Auswertungen:</strong> <code>summarize_transcript</code> nutzt das in der App eingestellte Sprachmodell, <code>get_summary</code> liest eine vorhandene Auswertung, <code>list_templates</code> zeigt die Vorlagen (Protokoll, Kurzfassung, E-Mail zum Nachfassen, Kernaussagen mit Zitaten, Supervisions- und Coachingnotiz, Auftrag nach dem 5-Punkte-Schema).</li>
+    <li><strong>Vorlagen als Prompts:</strong> Jede Vorlage gibt es auch als MCP-Prompt (in Claude Desktop z. B. <code>/protokoll</code>). Der Agent wendet sie dann mit seinem eigenen Modell an – in der App muss dafür kein Sprachmodell eingerichtet sein.</li>
+  </ul>
+  <p>Die Werkzeuge tragen MCP-Hinweise: Rein lesende sind als solche gekennzeichnet, ein Programm kann sie also ohne Rückfrage erlauben und die verändernden (transkribieren, benennen, Glossar, Auswertung) eigens bestätigen lassen.</p>
+
+  <h2>Einrichten</h2>
+  <p>Zuerst Local Transcriber installieren (siehe unten). Der Server ist Teil der Installation:</p>
+  <ul>
+    <li><strong>Claude Code:</strong> <code>claude mcp add --scope user transcriber -- ~/.local/share/transcriber/venvs/app/bin/transcriber-mcp</code></li>
+    <li><strong>Claude Desktop:</strong> unter <code>mcpServers</code> in <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> den Eintrag <code>"transcriber": {"command": "/Users/&lt;du&gt;/.local/share/transcriber/venvs/app/bin/transcriber-mcp"}</code> ergänzen, dann Claude neu starten.</li>
+    <li><strong>Andere Programme:</strong> Der Server spricht MCP über stdio; als Befehl denselben Programmpfad eintragen.</li>
+  </ul>
+
+  <h2>Ehrlich: was lokal bleibt – und was nicht</h2>
+  <ul>
+    <li><strong>Lokal:</strong> Audio, Transkription, Sprechererkennung und die Stimmdatenbank. Der Server startet die Transkription als eigenen Prozess, die Modelle verlassen nach jedem Auftrag wieder den Speicher.</li>
+    <li><strong>Nicht lokal, wenn dein Agent in der Cloud läuft:</strong> Was der Agent liest – ein Transkript, eine Auswertung, Namen –, geht an den Anbieter dieses Agenten, wie alles andere, was du ihm zeigst. Die Platzhalter für Namen, die die App bei Cloud-Auswertungen einsetzt, gelten hier nicht. Für vertrauliche Gespräche ein lokales Modell im MCP-Programm nutzen oder diese Transkripte dem Agenten nicht geben.</li>
+    <li><strong>Auswertungen über den Server</strong> nutzen das in der App eingestellte Modell (Einstellungen › KI). Ein Cloud-Modell nur, wenn du das in der App ohne Klick erlaubt hast; sonst lehnt das Werkzeug ab.</li>
+    <li>Nur Macs mit Apple Silicon, ab macOS 14. Ein lokales Modell braucht für ein einstündiges Gespräch etwa eine Minute.</li>
+  </ul>
+
+  <h2>Mehr als ein MCP-Server</h2>
+  <p>Dasselbe Werkzeug nimmt Besprechungen und Calls über eine Menüleisten-App auf, trennt Sprecher und diktiert in jede App – siehe <a href="lokal-transkribieren.html">Gespräche transkribieren ohne Cloud</a> und <a href="arbeitsablauf.html">Vom Handy zum Protokoll</a>.</p>
+
+  <h2>Installieren</h2>
+  <p>Terminal öffnen (<kbd>⌘</kbd> + <kbd>Leertaste</kbd>, „Terminal“) und einfügen – den Rest erledigt der Installer in etwa zehn Minuten.</p>
+  <div class="cmd">
+    <pre id="install-cmd-a">curl -fsSL https://transcriber.teconomix.net/k/seo-mcp-de/install.sh | bash</pre>
+    <button class="copy-btn" type="button" data-copied="Kopiert" data-copy="install-cmd-a" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+      <span aria-live="polite">Kopieren</span>
+    </button>
+  </div>
+  <p>Oder mit Homebrew: <code>brew install --cask teconomix/tap/local-transcriber</code>. Anleitung mit Bildern und 80-Sekunden-Video: <a href="./?k=seo-mcp-de#installation">Startseite</a>. Quellcode: Open Source (MIT).</p>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Local Transcriber · Open Source (MIT) · ohne Gewähr</span>
+    <nav aria-label="Rechtliches und Links">
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
+      <a href="beratung.html">Für Beratung &amp; Supervision</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

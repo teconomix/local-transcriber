@@ -66,6 +66,19 @@ Sprecher:
 „Sprecher C“ einmal benennen, dann wird die Stimme in den nächsten Aufnahmen erkannt. Wie alles zusammenspielt, von der
 Aufnahme bis zur KI-Zusammenfassung: [Arbeitsablauf](https://transcriber.teconomix.net/de/arbeitsablauf.html?k=gh-example).
 
+## Aus Claude und anderen KI-Agenten nutzen (MCP)
+
+Zur Installation gehört ein MCP-Server, `transcriber-mcp`. Dein Agent kann damit Dateien transkribieren, Transkripte
+finden und lesen, Sprecher benennen, das Glossar pflegen und Protokolle erstellen – Transkription und
+Sprechererkennung bleiben auf dem Mac. Jede Auswertungsvorlage gibt es auch als Prompt (in Claude Desktop z. B. `/protokoll`).
+
+```bash
+claude mcp add --scope user transcriber -- ~/.local/share/transcriber/venvs/app/bin/transcriber-mcp
+```
+
+Claude Desktop und andere stdio-Programme: derselbe Programmpfad. Bedenke: Was ein Agent in der Cloud liest, geht an
+dessen Anbieter. Werkzeuge, Einrichtung und Grenzen: [Transkripte für KI-Agenten](https://transcriber.teconomix.net/de/mcp-transkripte.html?k=gh-mcp).
+
 ## Anleitungen
 
 - [Interviews transkribieren](https://transcriber.teconomix.net/de/interviews-transkribieren.html?k=gh-guides) – Forschung und Journalismus, mit Zeitstempeln

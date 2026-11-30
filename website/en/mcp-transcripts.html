@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local transcripts for Claude and other AI agents – an MCP server on the Mac | Local Transcriber</title>
+  <meta name="description" content="Local Transcriber includes an MCP server: Claude Desktop, Claude Code and other MCP clients can transcribe recordings, find and read transcripts, name speakers and create minutes – transcription and speaker recognition stay on the Mac. Free and open source.">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Local Transcriber">
+  <meta property="og:title" content="Local transcripts for Claude and other AI agents – an MCP server on the Mac">
+  <meta property="og:description" content="Transcribe, search and summarize conversations from your AI agent – transcription stays on the Mac. Free and open source.">
+  <meta property="og:url" content="https://transcriber.teconomix.net/en/mcp-transcripts.html">
+  <meta property="og:image" content="https://transcriber.teconomix.net/assets/og-en.png">
+  <meta property="og:locale" content="en_US">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="https://transcriber.teconomix.net/en/mcp-transcripts.html">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css?v=0.16.1">
+  <link rel="alternate" hreflang="de" href="https://transcriber.teconomix.net/de/mcp-transkripte.html">
+  <link rel="alternate" hreflang="en" href="https://transcriber.teconomix.net/en/mcp-transcripts.html">
+  <script src="../script.js?v=0.16.1" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../assets/icon.svg" alt="" width="28" height="28">Local Transcriber</a>
+    <nav class="nav" aria-label="Main navigation"><a class="opt" href="./?k=seo-mcp-en">Home</a><a class="lang" href="../de/mcp-transkripte.html" hreflang="de" lang="de">Deutsch</a></nav>
+  </div>
+</header>
+
+<main class="legal article wrap">
+  <h1>Local transcripts for Claude and other AI agents – an MCP server on the Mac</h1>
+  <p class="article-lead">“What did we agree on in Tuesday's kickoff?” – with Local Transcriber, your AI agent can answer that from your own recordings. The app comes with an MCP server (<code>transcriber-mcp</code>). Claude Desktop, Claude Code and other clients that start local MCP servers can use it to transcribe recordings, find and read transcripts, name speakers and create minutes. Transcription and speaker recognition run on the Mac itself.</p>
+
+  <h2>What the agent can do</h2>
+  <ul>
+    <li><strong>Transcribe:</strong> <code>transcribe</code> runs a file through the same pipeline as the app – Whisper large-v3-turbo, speaker separation with pyannote, matching against the known voices. The transcript is written next to the audio file.</li>
+    <li><strong>Find and read:</strong> <code>recent_transcripts</code> (newest first, optionally with a search term) and <code>read_transcript</code>.</li>
+    <li><strong>Who is who:</strong> <code>who</code>, <code>name_speaker</code>, <code>confirm_speakers</code>, <code>list_speakers</code>. A voice you name once is recognized in later recordings.</li>
+    <li><strong>Glossary:</strong> <code>show_glossary</code>, <code>add_to_glossary</code>, <code>apply_glossary</code> – for example “it says Kali instead of KI, remember that” adds the spelling for future transcripts and fixes the current one.</li>
+    <li><strong>Summaries:</strong> <code>summarize_transcript</code> uses the language model set in the app, <code>get_summary</code> reads an existing one, <code>list_templates</code> lists the templates (minutes, short summary, follow-up email, key statements with quotes, supervision and coaching note, order in the five-paragraph format).</li>
+    <li><strong>Templates as prompts:</strong> every template is also offered as an MCP prompt (in Claude Desktop e.g. <code>/protokoll</code>). The agent then applies it with its own model – no language model needs to be set up in the app.</li>
+  </ul>
+  <p>The tools carry MCP hints: read-only tools are marked as such, so a client can allow them without asking and confirm the changing ones (transcribe, name, glossary, summary) separately.</p>
+
+  <h2>Set up</h2>
+  <p>Install Local Transcriber first (see below). The server is part of the installation:</p>
+  <ul>
+    <li><strong>Claude Code:</strong> <code>claude mcp add --scope user transcriber -- ~/.local/share/transcriber/venvs/app/bin/transcriber-mcp</code></li>
+    <li><strong>Claude Desktop:</strong> add <code>"transcriber": {"command": "/Users/&lt;you&gt;/.local/share/transcriber/venvs/app/bin/transcriber-mcp"}</code> under <code>mcpServers</code> in <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>, then restart Claude.</li>
+    <li><strong>Other clients:</strong> the server speaks MCP over stdio; enter the same program path as the command.</li>
+  </ul>
+
+  <h2>Honestly: what stays local – and what doesn't</h2>
+  <ul>
+    <li><strong>Local:</strong> audio, transcription, speaker recognition and the voice database. The server starts transcription as a separate process, so the models leave memory again after each job.</li>
+    <li><strong>Not local, if your agent runs in the cloud:</strong> whatever the agent reads – a transcript, a summary, speaker names – goes to the provider of that agent, like anything else you show it. The placeholders for names that the app uses for cloud summaries do not apply here. For confidential conversations, use a local model in your MCP client or don't hand those transcripts to the agent.</li>
+    <li><strong>Summaries via the server</strong> use the model set in the app (Settings › AI). A cloud model is used only if you allowed that in the app without a click; otherwise the tool refuses.</li>
+    <li>Apple Silicon Macs only, macOS 14 or later. A local model takes about a minute for an hour of conversation.</li>
+  </ul>
+
+  <h2>More than an MCP server</h2>
+  <p>The same tool records meetings and calls with a menu bar app, separates speakers and offers dictation into any app – see <a href="transcribe-without-cloud.html">Transcribe conversations without the cloud</a> and <a href="workflow.html">From phone to minutes</a>.</p>
+
+  <h2>Install</h2>
+  <p>Open Terminal (<kbd>⌘</kbd> + <kbd>Space</kbd>, “Terminal”) and paste – the installer does the rest in about ten minutes.</p>
+  <div class="cmd">
+    <pre id="install-cmd-a">curl -fsSL https://transcriber.teconomix.net/k/seo-mcp-en/install.sh | bash</pre>
+    <button class="copy-btn" type="button" data-copied="Copied" data-copy="install-cmd-a" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+      <span aria-live="polite">Copy</span>
+    </button>
+  </div>
+  <p>Or with Homebrew: <code>brew install --cask teconomix/tap/local-transcriber</code>. Guide with pictures and an 80-second video: <a href="./?k=seo-mcp-en#installation">home page</a>. Source code: open source (MIT).</p>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Local Transcriber · Open source (MIT) · no warranty</span>
+    <nav aria-label="Legal and links">
+      <a href="legal-notice.html">Legal notice</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="counseling.html">For counseling &amp; supervision</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
