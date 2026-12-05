@@ -22,7 +22,13 @@ struct TranscriberApp: App {
 
     init() {
         if CommandLine.arguments.contains("--vp-test") { VPTest.run(); exit(0) }
+        if let i = CommandLine.arguments.firstIndex(of: "--livetext-test"), i + 2 < CommandLine.arguments.count {
+            let a = CommandLine.arguments
+            let files = a[(i + 2)...].prefix { !$0.hasPrefix("-") }.map { URL(fileURLWithPath: $0) }
+            Task { await LivePreviewTest.run(out: URL(fileURLWithPath: a[i + 1]), files: files); exit(0) }
+        }
         if CommandLine.arguments.contains("--latency-test") { VPTest.latency(); exit(0) }
+        if CommandLine.arguments.contains("--preroll-test") { Task { await VPTest.preroll(); exit(0) } }
         if CommandLine.arguments.contains("--tap-test") { VPTest.tap(); exit(0) }
         if CommandLine.arguments.contains("--name-test") { exit(RecordingName.selfTest() ? 0 : 1) }
         if CommandLine.arguments.contains("--calendar-test") { Task { await VPTest.calendar(); exit(0) } }
@@ -103,6 +109,7 @@ struct TranscriberApp: App {
                     appDelegate.recorder = r; appDelegate.jobs = j
                     dictation.micBusy = { r.isRecording }
                     dictation.attachToRecording = { r.setMicFeed($0) }
+                    dictation.watchMic(r.$isStarting.combineLatest(r.$isRecording).map { $0 || $1 }.eraseToAnyPublisher())
                     let d = dictation
                     j.onBusy = { busy in d.transcriptionBusy(busy) }
                     calls.isRecording = { r.isRecording }
@@ -142,6 +149,29 @@ struct TranscriberApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var recorder: Recorder?
     var jobs: JobManager?
+
+    /// Nur eine Transcriber-App gleichzeitig: zwei nahmen jeden Call doppelt auf und fügten jedes Diktat doppelt ein
+    /// (2026-12-04: Testbau eines Feature-Zweigs lief seit dem Vortag neben der echten App). Selbsttests (`--…`) dürfen.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard !CommandLine.arguments.dropFirst().contains(where: { $0.hasPrefix("--") }), let bid = Bundle.main.bundleIdentifier else { return }
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bid).filter { $0 != .current }
+        guard let other = others.first else { return }
+        let path = other.bundleURL?.path ?? "?"
+        appLog("Zweite Instanz beim Start: läuft schon \(path) (pid \(other.processIdentifier))")
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = String(localized: "Transcriber läuft bereits")
+        a.informativeText = String(localized: "Eine andere Transcriber-App ist schon geöffnet:\n\(path)\n\nZwei gleichzeitig nehmen Calls doppelt auf und fügen Diktate doppelt ein.")
+        a.addButton(withTitle: String(localized: "Nicht öffnen"))
+        a.addButton(withTitle: String(localized: "Die andere beenden"))
+        guard a.runModal() == .alertSecondButtonReturn else { appLog("Zweite Instanz: beendet sich"); exit(0) }
+        // Sauber beenden: läuft dort eine Aufnahme, schließt sie sie erst ab (applicationShouldTerminate).
+        for o in others { o.terminate() }
+        let until = Date().addingTimeInterval(30)
+        while others.contains(where: { !$0.isTerminated }), Date() < until { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
+        if others.contains(where: { !$0.isTerminated }) { appLog("Zweite Instanz: andere endet nicht, beende mich"); exit(0) }
+        appLog("Zweite Instanz: andere beendet, starte")
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Von Transcriber gestarteten KI-Server mitbeenden – nicht, solange eine Zusammenfassung läuft (die läuft weiter,

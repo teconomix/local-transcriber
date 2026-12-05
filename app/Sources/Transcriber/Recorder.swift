@@ -48,6 +48,9 @@ final class Recorder: NSObject, ObservableObject, AVCaptureAudioDataOutputSample
     private var writeFailed = false                 // nur auf `queue`
     private var lastMicBuffer = Date()              // unter feedLock: letzter Mikrofonpuffer (checkMic)
     private var micStalled = false
+    private var micDeviceID: String?                // zuletzt gestartetes Mikrofon (nil = Standard) – für den Neustart
+    private var micVP = false
+    private var lastMicRestart = Date.distantPast
     private var sessionStart = CMTime.invalid
     private var nextPTS: [ObjectIdentifier: CMTime] = [:]   // je Spur: wo das nächste Sample liegen müsste
     /// Nur für den Selbsttest (--gap-test): Systemton bis zu diesem Zeitpunkt verwerfen, als liefe noch nichts.
@@ -168,6 +171,7 @@ final class Recorder: NSObject, ObservableObject, AVCaptureAudioDataOutputSample
         } else {
             try startSessionMic(deviceID: deviceID)
         }
+        micDeviceID = deviceID; micVP = voiceProcessing; lastMicRestart = .distantPast
 
         let w = try AVAssetWriter(outputURL: tmpURL!, fileType: .m4a)
         // In Fragmenten schreiben: bei Absturz/Kernel-Panic/kill -9 bleibt die Datei bis auf die letzten Sekunden lesbar –
@@ -219,6 +223,7 @@ final class Recorder: NSObject, ObservableObject, AVCaptureAudioDataOutputSample
         } else {
             try startSessionMic(deviceID: deviceID)
         }
+        micDeviceID = deviceID; micVP = voiceProcessing
         appLog("Mikrofon gewechselt: \(Self.audioDeviceID(uid: deviceID).flatMap { Self.deviceString($0, kAudioObjectPropertyName) } ?? deviceID)")
     }
 
@@ -352,10 +357,29 @@ final class Recorder: NSObject, ObservableObject, AVCaptureAudioDataOutputSample
             appLog("Aufnahme: Mikrofonton wieder da")
             warning = nil
         }
-        guard report, elapsed > 5 else { return }
-        appLog(String(format: "Aufnahme: seit %.0f s kein Mikrofonton", silent))
-        warning = Self.micStallWarning
+        guard silent > 4, elapsed > 5 else { return }
+        if report {
+            appLog(String(format: "Aufnahme: seit %.0f s kein Mikrofonton", silent))
+            warning = Self.micStallWarning
+        }
+        restartMic(silent)
     }
+
+    /// Mikrofon neu starten, solange es keinen Ton liefert (alle 5 s ein Versuch). Anlass 2026-12-04: das USB-Mikrofon
+    /// verschwand während eines Zoom-Calls für ~2 s (samt USB-Kamera am selben Hub); Zoom holte es sich zurück, die
+    /// AVCaptureSession blieb stehen – 59 von 82 min ohne eigene Stimme. Ist das Gerät weg, nimmt startSessionMic das
+    /// Standardmikrofon. Die Lücke füllt append() mit Stille.
+    private func restartMic(_ silent: TimeInterval) {
+        guard isRecording, Date().timeIntervalSince(lastMicRestart) >= 5 else { return }
+        lastMicRestart = Date()
+        do {
+            try switchMic(deviceID: micDeviceID ?? "", voiceProcessing: micVP)
+            appLog(String(format: "Aufnahme: Mikrofon nach %.0f s ohne Ton neu gestartet", silent))
+        } catch { appLog("Aufnahme: Mikrofon-Neustart fehlgeschlagen: \(error)") }
+    }
+
+    /// Nur für den Selbsttest (--mic-stall-test): Mikrofon anhalten, ohne dass der Recorder davon weiß.
+    func testStopMic() { session?.stopRunning(); engine?.pause() }
 
     private static var micStallWarning: String {
         String(localized: "Das Mikrofon liefert keinen Ton mehr – bitte Aufnahme beenden und neu starten.")

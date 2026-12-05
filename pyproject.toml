@@ -1,6 +1,6 @@
 [project]
 name = "transcriber"
-version = "0.16.1"
+version = "0.17"
 description = "Lokale Transkription mit Sprechererkennung (MacLion)"
 requires-python = ">=3.12,<3.14"
 license = "MIT"

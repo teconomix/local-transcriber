@@ -7,7 +7,14 @@
   <link rel="alternate" type="text/html" href="https://transcriber.teconomix.net/en/?k=feed"/>
   <icon>https://transcriber.teconomix.net/assets/icon.svg</icon>
   <author><name>Björn Rabethge</name></author>
-  <updated>2026-11-27T18:16:41Z</updated>
+  <updated>2026-12-05T12:27:34Z</updated>
+  <entry>
+    <title>Local Transcriber 0.17: recordings survive a microphone dropout, dictation no longer cuts off the last word</title>
+    <id>https://transcriber.teconomix.net/releases/0.17</id>
+    <link rel="alternate" type="text/html" href="https://transcriber.teconomix.net/en/?k=feed"/>
+    <updated>2026-12-05T12:27:34Z</updated>
+    <summary>If the microphone drops out during a recording (for example on a flaky USB hub), Transcriber restarts it on its own instead of recording silence; dictation keeps listening for a moment after you release the key; optional live text shows what you say while dictating (off by default); recordings with tracks of different length transcribe again. Release notes: https://github.com/teconomix/local-transcriber/releases/tag/v0.17</summary>
+  </entry>
   <entry>
     <title>Local Transcriber 0.16.1: the recording time counts seconds in the first minute</title>
     <id>https://transcriber.teconomix.net/releases/0.16.1</id>

@@ -49,6 +49,8 @@
 "Diese Referenz entfernen" = "Remove this reference";
 "Diese Sprachen stehen im Fenster zur Auswahl (Aufnahmen, Dateien, Diktat). Whisper erkennt rund 100 Sprachen; am besten Englisch, Deutsch, Spanisch, Französisch und andere weit verbreitete, seltene deutlich schwächer." = "These languages are offered in the panel (recordings, files, dictation). Whisper recognizes about 100 languages; English, German, Spanish, French and other widely spoken ones work best, rare ones considerably worse.";
 "Diktat" = "Dictation";
+"Vorlauf: die halbe Sekunde vor dem Tastendruck mitnehmen" = "Pre-roll: include the half second before the key press";
+"Mit Vorlauf ist das Mikrofon dauerhaft an (oranger Punkt), damit kein Wortanfang fehlt – nur der Ton der letzten halben Sekunde wird im Speicher gehalten. Aus bei laufender Aufnahme, gesperrtem Bildschirm und Ruhezustand. Sprachverarbeitung ist dann aus." = "With pre-roll the microphone stays on (orange dot) so no word start is lost – only the last half second of audio is kept in memory. Off while recording, while the screen is locked and during sleep. Voice processing is off then.";
 "Diktat aus" = "Dictation off";
 "Diktat ausschalten (Tasten wieder frei)" = "Turn dictation off (frees the keys)";
 "Diktat einschalten" = "Turn dictation on";
@@ -392,3 +394,12 @@
 "Gilt für neue Aufnahmen aus der App, per AirDrop und vom iPhone-Kurzbefehl; vorhandene Dateien behalten ihren Namen." = "Applies to new recordings from the app, via AirDrop and from the iPhone shortcut; existing files keep their names.";
 "ganze Kurzfassung …" = "whole summary …";
 "weniger" = "less";
+"Live-Text beim Sprechen (nur Vorschau)" = "Live text while speaking (preview only)";
+"Erkennung für die Vorschau" = "Recognition for the preview";
+"Apple-Diktat" = "Apple dictation";
+"Apple-Transkription" = "Apple transcription";
+"Apples Spracherkennung zeigt neben dem Symbol, was sie hört. Eingefügt wird weiterhin der genauere Whisper-Text. Ab macOS 26." = "Apple's speech recognition shows what it hears next to the icon. The more accurate Whisper text is still what gets inserted. Requires macOS 26.";
+"Transcriber läuft bereits" = "Transcriber is already running";
+"Eine andere Transcriber-App ist schon geöffnet:\n%@\n\nZwei gleichzeitig nehmen Calls doppelt auf und fügen Diktate doppelt ein." = "Another Transcriber app is already open:\n%@\n\nTwo at once record calls twice and insert dictations twice.";
+"Nicht öffnen" = "Don't open";
+"Die andere beenden" = "Quit the other one";

@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import AVFoundation
+import Combine
 import SwiftUI
 
 /// Diktat überall: Taste halten → sprechen → loslassen → Text steht an der Schreibmarke der aktiven App.
@@ -40,8 +41,13 @@ final class Dictation: ObservableObject {
     /// Während eines Calls nie: Sprachverarbeitung schaltet einer Call-App, die das Mikrofon roh liest, den Ton ab
     /// (`--call-conflict-test`, 2026-10-19).
     var voiceProcessing: Bool {
-        (UserDefaults.standard.object(forKey: "dictationVP") as? Bool ?? false) && CallDetector.activeCall() == nil
+        (UserDefaults.standard.object(forKey: "dictationVP") as? Bool ?? false) && CallDetector.activeCall() == nil && !preroll
     }
+    /// Vorlauf (Standard aus, Muster Hex): Das Mikrofon läuft im Leerlauf mit, ein Diktat beginnt mit den letzten 0,45 s vor
+    /// dem Tastendruck – das erste Wort wird nicht abgeschnitten, auch wer sofort losspricht. Kostet den dauerhaften orangen
+    /// Punkt. Dann ohne Sprachverarbeitung: dauerhaft laufend duckte sie anderen Ton und schaltete Call-Apps den Ton ab.
+    /// Aus, solange eine Aufnahme läuft (die hat das Mikrofon), der Bildschirm schläft oder gesperrt ist.
+    var preroll: Bool { UserDefaults.standard.object(forKey: "dictationPreroll") as? Bool ?? false }
     var sound: Bool { UserDefaults.standard.object(forKey: "dictationSound") as? Bool ?? true }
     var showIndicator: Bool { UserDefaults.standard.object(forKey: "dictationIndicator") as? Bool ?? true }
     /// Gesetzt von außen: läuft eine Aufnahme? Dann diktiert man aus deren Mikrofonton mit (attachToRecording) statt
@@ -60,7 +66,13 @@ final class Dictation: ObservableObject {
     private var pausedForJob = false
     private var trustTimer: Timer?
     private let capture = DictationCapture()
+    private var micClaimed = false           // Aufnahme startet oder läuft
+    private var displayOff = false, locked = false
+    private var micWatch: AnyCancellable?
     private lazy var indicator = DictationIndicator(model: self)
+    /// Live-Text (Prototyp): Vorschau beim Sprechen, eingefügt wird weiter der Whisper-Text.
+    private let live = LivePreview()
+    private lazy var livePanel = LivePreviewPanel(preview: live)
 
     init() {
         Self.current = self
@@ -70,7 +82,30 @@ final class Dictation: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.server?.terminate() }
         }
+        // Vorlauf: Mikrofon nicht laufen lassen, während niemand da ist (Bildschirm aus, Ruhezustand, gesperrt).
+        let ws = NSWorkspace.shared.notificationCenter
+        for (name, off) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.willSleepNotification, true),
+                            (NSWorkspace.screensDidWakeNotification, false)] {
+            ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.displayOff = off; self?.updateWarm() }
+            }
+        }
+        for (name, on) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.locked = on; self?.updateWarm() }
+            }
+        }
     }
+
+    /// Aufnahme startet/läuft (`Recorder.isStarting || isRecording`): dann gehört ihr das Mikrofon, kein Vorlauf.
+    func watchMic(_ busy: AnyPublisher<Bool, Never>) {
+        micWatch = busy.removeDuplicates().sink { [weak self] b in
+            Task { @MainActor in self?.micClaimed = b; self?.updateWarm() }
+        }
+    }
+
+    private var wantWarm: Bool { enabled && preroll && !micClaimed && !displayOff && !locked }
+    private func updateWarm() { capture.setWarm(wantWarm, voiceProcessing: voiceProcessing) }
 
     // MARK: Ein/Aus
 
@@ -78,8 +113,9 @@ final class Dictation: ObservableObject {
         trusted = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         installMonitors()
         startServer()
-        capture.prepare(voiceProcessing: voiceProcessing)
+        capture.prepare(voiceProcessing: voiceProcessing, warm: wantWarm)
         if cleanKeyID != "off" { DictationCleanup.prewarm(); if screenContext { ScreenContext.prewarm() } }
+        if LivePreview.enabled { live.prewarm(language: language) }
         // Freigabe wird in den Systemeinstellungen erteilt, während die App läuft: nachschauen und Beobachter neu setzen.
         trustTimer?.invalidate()
         if !trusted {
@@ -139,7 +175,13 @@ final class Dictation: ObservableObject {
     }
 
     /// Nach Umschalten der Sprachverarbeitung: Engine passend neu vorbereiten.
-    func settingsChanged() { if enabled { capture.prepare(voiceProcessing: voiceProcessing) } }
+    func settingsChanged() {
+        guard enabled else { return }
+        capture.prepare(voiceProcessing: voiceProcessing, warm: wantWarm)
+        live.end()                            // Modell/Sprache evtl. geändert: Vorbereitetes verwerfen und neu
+        live.discardPrepared()
+        if LivePreview.enabled { live.prewarm(language: language) }
+    }
 
     static func openAccessibilitySettings() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
@@ -191,10 +233,14 @@ final class Dictation: ObservableObject {
         // Bildschirmtext jetzt lesen (parallel zur Aufnahme), solange noch das Fenster vorn ist, in das diktiert wird.
         screenTask = clean && screenContext && DictationCleanup.unavailableReason == nil ? Task { await ScreenContext.capture() } : nil
         state = .starting
-        if showIndicator { indicator.show() }
+        let liveSink = LivePreview.enabled ? live.begin(language: language) : nil
+        if showIndicator || liveSink != nil {
+            indicator.onPlaced = { [weak self] frame in if liveSink != nil { self?.livePanel.show(next: frame) } }
+            indicator.show(visible: showIndicator)
+        }
 
         let t0 = Date()
-        capture.start(voiceProcessing: voiceProcessing, shared: shared ? attachToRecording : nil,
+        capture.start(voiceProcessing: voiceProcessing, shared: shared ? attachToRecording : nil, sink: liveSink,
                       onFirstBuffer: { [weak self] in
                           Task { @MainActor in
                               guard let self, self.state == .starting else { return }
@@ -223,11 +269,13 @@ final class Dictation: ObservableObject {
         let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
         self.screenTask = nil
         Task {
-            let samples = await capture.stop()
+            let samples = await capture.stop(tail: true)
+            let liveStats: LivePreview.Stats? = LivePreview.enabled ? live.end(prepareNext: lang) : nil
             let res = samples.isEmpty ? .success(Result(text: "", ms: 0, audioS: 0)) : await recognize(samples, language: lang)
             var text = (try? res.get())?.text ?? "", note = ""
             if clean, !text.isEmpty { (text, note) = await DictationCleanup.clean(text, screen: await ScreenContext.value(of: screenTask)) }
-            indicator.hide()
+            indicator.hide(); livePanel.hide(); live.clear()
+            if let st = liveStats { logLive(st, whisper: text, audioS: Double(samples.count) / 16000) }
             switch res {
             case .success(let r):
                 if !text.isEmpty {
@@ -254,8 +302,24 @@ final class Dictation: ObservableObject {
         pressedAt = nil; activeKey = nil
         screenTask?.cancel(); screenTask = nil
         if state == .starting || state == .recording { Task { _ = await capture.stop() } }
-        indicator.hide()
+        indicator.hide(); livePanel.hide(); live.end(); live.clear()
         if state != .idle { state = .idle }
+    }
+
+    /// Messwerte je Diktat ins App-Protokoll (ohne Text). Mit `defaults write … dictationLiveLog -bool true` zusätzlich
+    /// Vorschau und Whisper-Text nach DATA/livetext.jsonl (nur lokal, für den Vergleich in bench/LIVETEXT.md).
+    private func logLive(_ st: LivePreview.Stats, whisper: String, audioS: Double) {
+        appLog(String(format: "Live-Text: %.1f s, Aufbau %d ms, erste Wörter %@, %d Updates, %d geänderte Wörter",
+                      audioS, st.startMs, st.firstWordsMs.map { "\($0) ms" } ?? "–", st.updates, st.changedWords))
+        guard UserDefaults.standard.bool(forKey: "dictationLiveLog") else { return }
+        let obj: [String: Any] = ["at": ISO8601DateFormatter().string(from: Date()), "model": LivePreview.model, "audio_s": audioS,
+                                  "start_ms": st.startMs, "first_words_ms": st.firstWordsMs ?? -1, "updates": st.updates,
+                                  "changed_words": st.changedWords, "shown_at_end": st.shownAtEnd, "whisper": whisper]
+        guard var d = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) else { return }
+        d.append(10)
+        let url = Core.data.appendingPathComponent("livetext.jsonl")
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(d); try? h.close() }
+        else { try? d.write(to: url) }
     }
 
     // MARK: Dienst
@@ -379,7 +443,9 @@ final class Dictation: ObservableObject {
 /// im pausierten Zustand läuft das Gerät nicht (DeviceIsRunningSomewhere = 0) → kein oranger Punkt.
 /// Start/Stopp laufen nacheinander auf `ctl`: der Start darf weder den Hauptthread blockieren noch von einem schnellen
 /// Loslassen überholt werden.
+/// Mit Vorlauf („warm“) läuft die Engine durch; ohne Diktat landen die letzten 0,45 s in `ring`, ein Start übernimmt sie.
 final class DictationCapture: @unchecked Sendable {
+    static let prerollSamples = 7200         // 0,45 s bei 16 kHz (Hex: 450 ms)
     private let ctl = DispatchQueue(label: "dictation.capture")
     private let lock = NSLock()
     // nur auf ctl
@@ -388,24 +454,72 @@ final class DictationCapture: @unchecked Sendable {
     private var stale = false
     private var observer: NSObjectProtocol?
     private var mono: AVAudioFormat?
+    private var warmWanted = false, warmVP = false
+    private var warmRebuilds: [Date] = []
     // unter lock (Tap-Thread)
     private var active = false
     private var gotBuffer = false
     private var converter: AVAudioConverter?
     private var all: [Float] = []
     private var onFirst: (() -> Void)?
+    private var warmOn = false               // Engine läuft für den Vorlauf durch
+    private var sharedMode = false           // Ton kommt aus der Aufnahme, nicht aus der eigenen Engine
+    private var ring: [Float] = []
+    var logLevels = false                    // Selbsttest: Pegel beim Nachlauf ins Protokoll
+    private var sink: (([Float]) -> Void)?   // Live-Text: dieselben 16-kHz-Häppchen
     private let outFmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
     private var detach: ((((AVAudioPCMBuffer) -> Void)?) -> Void)?   // nur auf ctl: Ton kommt aus der Aufnahme
 
-    /// Engine aufbauen, ohne das Mikrofon einzuschalten.
-    func prepare(voiceProcessing: Bool) {
+    /// Engine aufbauen; mit `warm` (Vorlauf) gleich mitlaufen lassen, sonst bleibt das Mikrofon aus.
+    func prepare(voiceProcessing: Bool, warm: Bool = false) {
         ctl.async { [self] in
-            guard !isActive() else { return }
+            warmWanted = warm; warmVP = voiceProcessing
+            guard !isActive() else { return }                 // nach dem laufenden Diktat (stop)
             do { try build(voiceProcessing: voiceProcessing) } catch { appLog("Diktat: Vorbereiten fehlgeschlagen: \(error)") }
+            applyWarm()
         }
     }
 
-    func shutdown() { ctl.async { [self] in teardown() } }
+    /// Vorlauf an/aus (Aufnahme, Bildschirm aus, gesperrt). Während eines Diktats erst danach.
+    func setWarm(_ on: Bool, voiceProcessing: Bool) {
+        ctl.async { [self] in
+            warmWanted = on; warmVP = voiceProcessing
+            if !isActive() { applyWarm() }
+        }
+    }
+
+    func shutdown() { ctl.async { [self] in warmWanted = false; teardown() } }
+
+    /// Nur auf ctl, nicht während eines Diktats.
+    private func applyWarm() {
+        if warmWanted {
+            if warmOn && !stale && engine?.isRunning == true { return }
+            // Ein Gerät, das ständig neu meldet, nicht endlos neu aufbauen (Hex: höchstens 3 in 30 s)
+            warmRebuilds = warmRebuilds.filter { $0.timeIntervalSinceNow > -30 } + [Date()]
+            if warmRebuilds.count > 3 {
+                appLog("Diktat: Mikrofon meldet ständig Änderungen – Vorlauf bis zum nächsten Umschalten aus")
+                warmWanted = false; return cool()
+            }
+            do {
+                if engine == nil || stale || engineVP != warmVP { try build(voiceProcessing: warmVP) }
+                guard let m = mono, let conv = AVAudioConverter(from: m, to: outFmt) else { throw NSError(domain: "Dictation", code: 2) }
+                lock.lock(); converter = conv; ring = []; warmOn = true; lock.unlock()
+                try engine?.start()
+                appLog("Diktat: Mikrofon läuft für den Vorlauf")
+            } catch {
+                appLog("Diktat: Vorlauf nicht möglich: \(error.localizedDescription)")
+                cool()
+            }
+        } else if warmOn {
+            cool()
+            appLog("Diktat: Vorlauf-Mikrofon aus")
+        }
+    }
+
+    private func cool() {
+        engine?.pause()
+        lock.lock(); warmOn = false; ring = []; converter = nil; lock.unlock()
+    }
 
     private func isActive() -> Bool { lock.lock(); defer { lock.unlock() }; return active }
     private func hasBuffer() -> Bool { lock.lock(); defer { lock.unlock() }; return gotBuffer }
@@ -427,8 +541,13 @@ final class DictationCapture: @unchecked Sendable {
         inNode.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in self?.handle(buf, mono: m) }
         e.prepare()
         // Gerätewechsel (Headset an/ab, Standardgerät geändert): beim nächsten Start neu aufbauen.
+        // Mit Vorlauf sofort neu aufbauen (die Engine steht nach einer Änderung), sonst beim nächsten Start.
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { [weak self] _ in
-            self?.ctl.async { self?.stale = true }
+            self?.ctl.async {
+                guard let self else { return }
+                self.stale = true
+                if self.warmWanted && !self.isActive() { self.applyWarm() }
+            }
         }
         engine = e; engineVP = voiceProcessing; mono = m; stale = false
     }
@@ -436,13 +555,25 @@ final class DictationCapture: @unchecked Sendable {
     private func teardown() {
         if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
         if let e = engine { e.inputNode.removeTap(onBus: 0); e.stop(); engine = nil }
+        lock.lock(); warmOn = false; ring = []; lock.unlock()
     }
 
     /// shared: Aufnahme läuft → deren Mikrofonton nehmen (Funktion zum An-/Abmelden), kein eigener Mikrofonzugriff.
-    func start(voiceProcessing: Bool, shared: ((((AVAudioPCMBuffer) -> Void)?) -> Void)? = nil,
+    func start(voiceProcessing: Bool, shared: ((((AVAudioPCMBuffer) -> Void)?) -> Void)? = nil, sink: (([Float]) -> Void)? = nil,
                onFirstBuffer: @escaping () -> Void, onError: @escaping (String) -> Void) {
-        if let shared { return startShared(shared, onFirstBuffer: onFirstBuffer, onError: onError) }
+        if let shared { return startShared(shared, sink: sink, onFirstBuffer: onFirstBuffer, onError: onError) }
         ctl.async { [self] in
+            // Vorlauf: Engine läuft schon – die letzten 0,45 s übernehmen, sofort bereit.
+            lock.lock()
+            if warmOn && !stale && engine?.isRunning == true {
+                all = ring; ring = []; gotBuffer = true; onFirst = nil; self.sink = sink; active = true
+                let pre = all
+                lock.unlock()
+                if !pre.isEmpty { sink?(pre) }                 // Live-Text: Vorlauf mit vorschauen
+                appLog(String(format: "Diktat: Vorlauf %.0f ms", Double(pre.count) / 16))
+                return onFirstBuffer()
+            }
+            lock.unlock()
             // Selten kommt nach dem Start kein einziger Puffer (Latenztest 2026-10-10): dann einmal neu aufbauen.
             for attempt in 0..<2 {
                 do {
@@ -450,7 +581,7 @@ final class DictationCapture: @unchecked Sendable {
                     guard let m = mono, let conv = AVAudioConverter(from: m, to: outFmt) else { throw NSError(domain: "Dictation", code: 2) }
                     lock.lock()
                     all = []; gotBuffer = false; converter = conv
-                    onFirst = onFirstBuffer; active = true
+                    onFirst = onFirstBuffer; self.sink = sink; active = true
                     lock.unlock()
                     try engine?.start()
                 } catch { return onError(String(localized: "Aufnahme nicht möglich: \(error.localizedDescription)")) }
@@ -462,13 +593,14 @@ final class DictationCapture: @unchecked Sendable {
         }
     }
 
-    private func startShared(_ attach: @escaping (((AVAudioPCMBuffer) -> Void)?) -> Void,
+    private func startShared(_ attach: @escaping (((AVAudioPCMBuffer) -> Void)?) -> Void, sink: (([Float]) -> Void)?,
                              onFirstBuffer: @escaping () -> Void, onError: @escaping (String) -> Void) {
         ctl.async { [self] in
             lock.lock()
-            all = []; gotBuffer = false; converter = nil
-            onFirst = onFirstBuffer; active = true
+            all = []; gotBuffer = false; converter = nil; ring = []; warmOn = false; sharedMode = true
+            onFirst = onFirstBuffer; self.sink = sink; active = true
             lock.unlock()
+            engine?.pause()                                   // falls der Vorlauf noch lief
             detach = attach
             attach { [weak self] buf in self?.handleShared(buf) }
             for _ in 0..<20 { if hasBuffer() { return }; Thread.sleep(forTimeInterval: 0.05) }
@@ -483,9 +615,11 @@ final class DictationCapture: @unchecked Sendable {
         guard active else { lock.unlock(); return }
         if converter == nil { converter = AVAudioConverter(from: buf.format, to: outFmt) }
         let first = !gotBuffer; gotBuffer = true
-        all += convert(buf, end: false)
-        let fb = onFirst
+        let chunk = convert(buf, end: false)
+        all += chunk
+        let fb = onFirst, sk = sink
         lock.unlock()
+        sk?(chunk)
         if first { fb?() }
     }
 
@@ -495,11 +629,19 @@ final class DictationCapture: @unchecked Sendable {
         mb.frameLength = buf.frameLength
         mb.floatChannelData![0].update(from: ch[0], count: Int(buf.frameLength))   // erster Kanal
         lock.lock()
-        guard active else { lock.unlock(); return }
+        if !active || sharedMode {                            // Vorlauf: nur die letzten 0,45 s behalten
+            if warmOn && !active {
+                ring += convert(mb, end: false)
+                if ring.count > Self.prerollSamples { ring.removeFirst(ring.count - Self.prerollSamples) }
+            }
+            lock.unlock(); return
+        }
         let first = !gotBuffer; gotBuffer = true
-        all += convert(mb, end: false)
-        let fb = onFirst
+        let chunk = convert(mb, end: false)
+        all += chunk
+        let fb = onFirst, sk = sink
         lock.unlock()
+        sk?(chunk)
         if first { fb?() }
     }
 
@@ -520,19 +662,61 @@ final class DictationCapture: @unchecked Sendable {
     }
 
     /// Beendet die Aufnahme (wartet einen laufenden Start ab) und liefert alles.
-    /// Die Engine wird nur pausiert: Mikrofon aus, Aufbau bleibt für das nächste Diktat.
-    func stop() async -> [Float] {
-        await withCheckedContinuation { cont in
+    /// Die Engine wird nur pausiert: Mikrofon aus, Aufbau bleibt für das nächste Diktat (mit Vorlauf läuft sie weiter).
+    /// `tail`: nach dem Loslassen noch kurz weiter aufnehmen (`releaseTail`).
+    func stop(tail: Bool = false) async -> [Float] {
+        if tail {
+            let ms = await releaseTail()
+            appLog("Diktat: Nachlauf \(ms) ms")
+        }
+        return await withCheckedContinuation { cont in
             ctl.async { [self] in
-                if let d = detach { d(nil); detach = nil } else { engine?.pause() }
+                if let d = detach { d(nil); detach = nil } else if !warmOn { engine?.pause() }
                 lock.lock()
-                if active { all += convert(nil, end: true) }
+                if active && !warmOn { all += convert(nil, end: true) }   // warm: Konverter läuft weiter
                 let result = all
-                all = []; onFirst = nil; converter = nil; active = false
+                all = []; onFirst = nil; sink = nil; active = false; sharedMode = false
+                if !warmOn { converter = nil }
                 lock.unlock()
                 cont.resume(returning: result)
+                if warmWanted != warmOn || stale { applyWarm() }
             }
         }
+    }
+
+    /// Nachlauf nach dem Loslassen (Muster Hex): 200 ms weiter aufnehmen, damit das Ende des letzten Worts nicht fehlt.
+    /// Ist es am Ende schon still, entsprechend kürzer (mindestens 40 ms); wird noch gesprochen, bis 600 ms.
+    private func releaseTail() async -> Int {
+        let quiet = trailingQuietMs()
+        var waited = quiet >= 60 ? max(40, 200 - quiet) : 200
+        try? await Task.sleep(for: .milliseconds(waited))
+        while waited < 600, isActive(), trailingQuietMs() < 60 {
+            try? await Task.sleep(for: .milliseconds(100)); waited += 100
+        }
+        return waited
+    }
+
+    /// Wie lange es am Ende schon still ist (10-ms-Rahmen). Still = 30 dB unter dem lautesten Rahmen des Diktats und
+    /// höchstens 8 dB über dem Grundrauschen (leisestes Zehntel der Rahmen): ohne Sprache ist sonst das Rauschen selbst
+    /// der „lauteste Rahmen“, und im lauten Raum gälte nichts als still (gemessen MacBook: Rauschen 0,0014–0,0044).
+    private func trailingQuietMs() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        let f = 160, n = all.count / f
+        guard n > 0 else { return 1000 }                    // noch nichts da: nichts abzuwarten
+        var rms = [Float](repeating: 0, count: n)
+        all.withUnsafeBufferPointer { p in
+            for i in 0..<n {
+                var s: Float = 0
+                for j in i * f..<(i + 1) * f { s += p[j] * p[j] }
+                rms[i] = (s / Float(f)).squareRoot()
+            }
+        }
+        let floor = rms.sorted()[n / 10]
+        let thr = max((rms.max() ?? 0) * 0.0316, floor * 2.5, 0.002)
+        if logLevels { appLog(String(format: "Diktat: Pegel Ende %.4f, Spitze %.4f", rms.suffix(6).max() ?? 0, rms.max() ?? 0)) }
+        var q = 0
+        for r in rms.reversed() { if r < thr { q += 1 } else { break } }
+        return q * 10
     }
 }
 
@@ -546,9 +730,12 @@ final class DictationIndicator {
     private unowned let model: Dictation
     nonisolated private static let size = NSSize(width: 34, height: 34)
 
+    var onPlaced: ((NSRect) -> Void)?
+
     init(model: Dictation) { self.model = model }
 
-    func show() {
+    /// visible = false: nur die Position bestimmen (für die Live-Text-Zeile), Symbol nicht zeigen.
+    func show(visible: Bool = true) {
         if panel == nil {
             let p = NSPanel(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.nonactivatingPanel, .borderless],
                             backing: .buffered, defer: false)
@@ -568,7 +755,8 @@ final class DictationIndicator {
             await MainActor.run {
                 guard let p = self.panel, self.model.state != .idle else { return }
                 p.setFrameOrigin(origin)
-                p.orderFrontRegardless()
+                if visible { p.orderFrontRegardless() }
+                self.onPlaced?(p.frame)
                 appLog("Diktat: Symbol an \(source)")
             }
         }
@@ -578,6 +766,32 @@ final class DictationIndicator {
 
     /// Linke untere Ecke des Symbols in Bildschirmkoordinaten (Ursprung unten links).
     nonisolated static func position(mouse: NSPoint) -> (NSPoint, String) {
+        var (origin, source) = locate(mouse: mouse)
+        // Electron-Apps (Claude, Slack, VS Code) bauen ihren Bedienungshilfen-Baum erst auf Nachfrage auf: einmal je App
+        // AXManualAccessibility setzen und kurz warten – danach liefern sie Schreibmarke bzw. Feld sofort (2026-12-04:
+        // Diktat in der Claude-App landete viermal „an Mauszeiger“).
+        if source == "Mauszeiger", unlockFrontApp() {
+            for _ in 0..<5 {
+                Thread.sleep(forTimeInterval: 0.08)
+                let (o, s) = locate(mouse: mouse)
+                if s != "Mauszeiger" { origin = o; source = s + " (nach Freischalten)"; break }
+            }
+        }
+        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+        return (origin, "\(source) (\(app))")
+    }
+
+    /// Bedienungshilfen der App im Vordergrund einschalten (Electron: AXManualAccessibility). true, wenn neu gesetzt.
+    nonisolated private static func unlockFrontApp() -> Bool {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.15)
+        var cur: CFTypeRef?
+        if AXUIElementCopyAttributeValue(app, "AXManualAccessibility" as CFString, &cur) == .success, (cur as? Bool) == true { return false }
+        return AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+    }
+
+    nonisolated private static func locate(mouse: NSPoint) -> (NSPoint, String) {
         let s = size
         var origin: NSPoint, source: String
         if let r = caretRect(caretOnly: true) {
@@ -607,11 +821,18 @@ final class DictationIndicator {
         let el = ref as! AXUIElement
         var r = CGRect.zero
         if caretOnly {
-            var range: CFTypeRef?, bounds: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &range) == .success, let range,
-                  AXUIElementCopyParameterizedAttributeValue(el, kAXBoundsForRangeParameterizedAttribute as CFString, range, &bounds) == .success,
-                  let bounds, CFGetTypeID(bounds) == AXValueGetTypeID(),
-                  AXValueGetValue(bounds as! AXValue, .cgRect, &r), r.height > 0, r.origin != .zero else { return nil }
+            // Erst Zeichenbereich, sonst Text-Marker (Chromium/WebKit in Rich-Text-Feldern, z. B. Eingabefeld der Claude-App).
+            func rect(_ rangeAttr: String, _ boundsAttr: String) -> CGRect? {
+                var range: CFTypeRef?, bounds: CFTypeRef?, r = CGRect.zero
+                guard AXUIElementCopyAttributeValue(el, rangeAttr as CFString, &range) == .success, let range,
+                      AXUIElementCopyParameterizedAttributeValue(el, boundsAttr as CFString, range, &bounds) == .success,
+                      let bounds, CFGetTypeID(bounds) == AXValueGetTypeID(),
+                      AXValueGetValue(bounds as! AXValue, .cgRect, &r), r.height > 0, r.origin != .zero else { return nil }
+                return r
+            }
+            guard let c = rect(kAXSelectedTextRangeAttribute, kAXBoundsForRangeParameterizedAttribute)
+                    ?? rect("AXSelectedTextMarkerRange", "AXBoundsForTextMarkerRange") else { return nil }
+            r = c
         } else {
             var pos: CFTypeRef?, size: CFTypeRef?
             var p = CGPoint.zero, sz = CGSize.zero

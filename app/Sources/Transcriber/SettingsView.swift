@@ -338,6 +338,9 @@ struct DictationSettings: View {
     @AppStorage("dictationVP") private var dictationVP = false
     @AppStorage("dictationIndicator") private var indicator = true
     @AppStorage("dictationSound") private var sound = true
+    @AppStorage("dictationPreroll") private var preroll = false
+    @AppStorage("dictationLiveText") private var liveText = false
+    @AppStorage("dictationLiveModel") private var liveModel = "speech"
 
     var body: some View {
         Form {
@@ -375,8 +378,32 @@ struct DictationSettings: View {
             Section("Rückmeldung") {
                 Toggle("Ton, sobald das Mikrofon aufnimmt", isOn: $sound)
                 Toggle("Symbol an der Schreibmarke", isOn: $indicator)
+            }
+            Section {
+                Toggle("Vorlauf: die halbe Sekunde vor dem Tastendruck mitnehmen", isOn: $preroll)
+                    .onChange(of: preroll) { _, _ in Dictation.current?.settingsChanged() }
                 Toggle("Sprachverarbeitung (startet ~1 s langsamer)", isOn: $dictationVP)
                     .onChange(of: dictationVP) { _, _ in Dictation.current?.settingsChanged() }
+                    .disabled(preroll)
+            } header: {
+                Text("Mikrofon")
+            } footer: {
+                Text("Mit Vorlauf ist das Mikrofon dauerhaft an (oranger Punkt), damit kein Wortanfang fehlt – nur der Ton der letzten halben Sekunde wird im Speicher gehalten. Aus bei laufender Aufnahme, gesperrtem Bildschirm und Ruhezustand. Sprachverarbeitung ist dann aus.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle("Live-Text beim Sprechen (nur Vorschau)", isOn: $liveText)
+                    .disabled(!LivePreview.available)
+                    .onChange(of: liveText) { _, _ in Dictation.current?.settingsChanged() }
+                Picker("Erkennung für die Vorschau", selection: $liveModel) {
+                    Text("Apple-Transkription").tag("speech")
+                    Text("Apple-Diktat").tag("dictation")
+                }
+                .disabled(!liveText)
+                .onChange(of: liveModel) { _, _ in Dictation.current?.settingsChanged() }
+            } footer: {
+                Text("Apples Spracherkennung zeigt neben dem Symbol, was sie hört. Eingefügt wird weiterhin der genauere Whisper-Text. Ab macOS 26.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

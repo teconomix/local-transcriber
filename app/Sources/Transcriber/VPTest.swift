@@ -38,6 +38,51 @@ enum VPTest {
         }
     }
 
+    /// Vor- und Nachlauf des Diktats (ohne Erkennung): `open -n -W ~/Applications/Transcriber.app --args --preroll-test`.
+    /// Ergebnis in app.log; „Gerät läuft“ = oranger Punkt. Sprechen um das „Loslassen“ verlängert den Nachlauf.
+    static func preroll() async {
+        let dev = Recorder.defaultInputDevice()
+        let running = { dev.map(isRunningSomewhere) ?? -1 }
+        func dictate(_ c: DictationCapture, _ label: String) async {
+            let t0 = Date()
+            await withCheckedContinuation { (k: CheckedContinuation<Void, Never>) in
+                c.start(voiceProcessing: false, onFirstBuffer: { k.resume() }, onError: { appLog("Vorlauftest \(label): \($0)"); k.resume() })
+            }
+            let ready = Date().timeIntervalSince(t0)
+            try? await Task.sleep(for: .seconds(1))
+            let samples = await c.stop(tail: true)
+            try? await Task.sleep(for: .milliseconds(300))
+            appLog(String(format: "Vorlauftest %@: bereit nach %.0f ms, %.2f s Ton für 1 s gehalten, Gerät läuft danach: %d",
+                          label, ready * 1000, Double(samples.count) / 16000, running()))
+        }
+        let cold = DictationCapture()
+        cold.logLevels = true
+        cold.prepare(voiceProcessing: false)
+        try? await Task.sleep(for: .seconds(1))
+        appLog("Vorlauftest kalt: Gerät läuft vorher: \(running())")
+        await dictate(cold, "kalt")
+        cold.shutdown()
+        try? await Task.sleep(for: .seconds(1))
+
+        let warm = DictationCapture()
+        warm.logLevels = true
+        warm.prepare(voiceProcessing: false, warm: true)
+        try? await Task.sleep(for: .seconds(1.5))
+        appLog("Vorlauftest warm: Gerät läuft vorher: \(running())")
+        await dictate(warm, "warm")
+        await dictate(warm, "warm 2")
+        warm.setWarm(false, voiceProcessing: false)           // wie bei Aufnahmebeginn/Sperre
+        try? await Task.sleep(for: .seconds(1))
+        appLog("Vorlauftest warm: nach Abschalten läuft Gerät: \(running())")
+        warm.setWarm(true, voiceProcessing: false)
+        try? await Task.sleep(for: .seconds(1))
+        appLog("Vorlauftest warm: wieder an, Gerät läuft: \(running())")
+        await dictate(warm, "warm 3")
+        warm.shutdown()
+        try? await Task.sleep(for: .seconds(0.5))
+        appLog("Vorlauftest Ende: Gerät läuft: \(running())")
+    }
+
     /// Startzeit fürs Diktat: `open -n ~/Applications/Transcriber.app --args --latency-test`
     /// Je Modus 3×: Dauer von start() und Zeit bis zum ersten Audiopuffer (→ app.log).
     static func latency() {
@@ -235,19 +280,20 @@ enum VPTest {
     }
 
     /// Mikrofonausfall: `open -n ~/Applications/Transcriber.app --args --mic-stall-test ORDNER` – 7 s Aufnahme, dann
-    /// 7 s ohne Mikrofonpuffer (für checkMic), dann 4 s normal, Stopp. Die Warnung muss kommen und wieder verschwinden.
+    /// wird das Mikrofon angehalten (wie 2026-12-04, als das USB-Mikrofon kurz verschwand). Die Warnung muss kommen,
+    /// der Recorder das Mikrofon selbst neu starten und die Warnung wieder verschwinden; Mikrofonspur ≈ Gesamtlänge.
     @MainActor
     static func micStall(_ folder: URL) async {
         let r = Recorder()
         do { try await r.start(deviceID: nil, systemAudio: false, voiceProcessing: false, folder: folder) }
         catch { appLog("Mic-Stall-Test: Start fehlgeschlagen: \(error.localizedDescription)"); return }
         try? await Task.sleep(nanoseconds: 7_000_000_000)
-        r.testMicSilentUntil = Date().addingTimeInterval(7)
+        r.testStopMic()
         var seen = false
-        for t in 0..<11 {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        for t in 0..<56 {                           // alle 0,25 s: mit Neustart steht die Warnung nur ~0,5 s
+            try? await Task.sleep(nanoseconds: 250_000_000)
             if r.warning != nil { seen = true }
-            appLog("Mic-Stall-Test: +\(t + 1) s Warnung: \(r.warning ?? "–")")
+            if t % 4 == 3 { appLog("Mic-Stall-Test: +\((t + 1) / 4) s Warnung: \(r.warning ?? "–")") }
         }
         let cleared = r.warning == nil
         let url = await r.stop()

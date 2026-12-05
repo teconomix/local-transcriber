@@ -25,7 +25,7 @@ enum BugReport {
         }
         let style: String = switch n.alertStyle { case .alert: "Hinweise"; case .banner: "Banner"; default: "keine" }
         let keys = ["micID", "language", "languages", "voiceProcessing", "systemAudio", "autoTranscribe", "autoTitle", "callDetect",
-                    "useCalendar", "dictation", "dictationKey", "dictationCleanKey", "dictationVP", "dictationSound",
+                    "useCalendar", "dictation", "dictationKey", "dictationCleanKey", "dictationVP", "dictationPreroll", "dictationSound",
                     "dictationIndicator", "dictationScreenContext", "nextSpeakers", "updateCheck", "updateLatest"]
         var settings: [String: Any] = [:]
         for k in keys { if let v = UserDefaults.standard.object(forKey: k) { settings[k] = v } }

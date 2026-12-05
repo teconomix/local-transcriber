@@ -28,9 +28,15 @@ def prepare(src, dst):
     tracks, dur = probe(src)
     if not tracks:
         raise ValueError(t("keine Tonspur in", "no audio track in") + f" {src}")
-    if len(tracks) > 1:
+    if len(tracks) > 1 and dur <= 0:          # ohne bekannte Länge kein apad (liefe endlos)
         ins = "".join(f"[0:a:{i}]" for i in range(len(tracks)))
         af = ["-filter_complex", f"{ins}amix=inputs={len(tracks)}:normalize=0,loudnorm=I=-18"]
+    elif len(tracks) > 1:
+        # Kürzere Spur mit Stille auffüllen, Länge über -t: amix mit ungleich langen Spuren brach in ffmpeg 9 mit
+        # „Cannot allocate memory“ ab (2026-12-04, Mikrofonspur 23 min, Systemton 82 min).
+        pads = "".join(f"[0:a:{i}]apad[p{i}];" for i in range(len(tracks)))
+        ins = "".join(f"[p{i}]" for i in range(len(tracks)))
+        af = ["-filter_complex", f"{pads}{ins}amix=inputs={len(tracks)}:normalize=0,loudnorm=I=-18", "-t", f"{dur:.3f}"]
     else:
         af = ["-af", "loudnorm=I=-18"]
     Path(dst).parent.mkdir(parents=True, exist_ok=True)
