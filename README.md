@@ -10,14 +10,16 @@ runs locally on the Mac – no account, no subscription, no license server, no a
 
 [![Demo video (80 s) on the website](https://transcriber.teconomix.net/assets/video/poster-en.jpg)](https://transcriber.teconomix.net/en/?k=github)
 
-```bash
-curl -fsSL https://transcriber.teconomix.net/k/github/install.sh | bash
-```
-
-Or with Homebrew (updates then with `brew upgrade`):
+With Homebrew (updates then with `brew upgrade`):
 
 ```bash
 brew install --cask teconomix/tap/local-transcriber
+```
+
+Or without Homebrew, in Terminal:
+
+```bash
+curl -fsSL https://transcriber.teconomix.net/k/github/install.sh | bash
 ```
 
 Apple Silicon, macOS 14 or newer. Questions: [Discussions](https://github.com/teconomix/local-transcriber/discussions).

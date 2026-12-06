@@ -23,6 +23,13 @@ Recordings: users are responsible for obtaining the consent of everyone involved
 - [Counseling and supervision](https://transcriber.teconomix.net/en/counseling.html?k=llms): confidential conversations
 - [Transcripts in Obsidian](https://transcriber.teconomix.net/en/obsidian-transcripts.html?k=llms): plugin that turns recordings into notes
 - [From phone to minutes](https://transcriber.teconomix.net/en/workflow.html?k=llms): the workflow from recording to sharing
+- [Subtitles with speaker names](https://transcriber.teconomix.net/en/subtitles-mac.html?k=llms): SRT files from video and audio, created locally
+
+## For AI agents (MCP)
+
+The installation includes a stdio MCP server, `transcriber-mcp`. After installing the app, add it to Claude Code with `claude mcp add --scope user transcriber -- ~/.local/share/transcriber/venvs/app/bin/transcriber-mcp` (other MCP clients: the same command path). Tools: transcribe, recent_transcripts, read_transcript, who, name_speaker, confirm_speakers, list_speakers, show_glossary, add_to_glossary, apply_glossary, summarize_transcript, get_summary, list_templates. Transcription and speaker recognition stay on the Mac; whatever a cloud-based agent reads goes to that agent's provider.
+
+- [Transcripts for AI agents (MCP)](https://transcriber.teconomix.net/en/mcp-transcripts.html?k=llms-mcp): setup, tools, what stays local
 
 ## Optional
 

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Subtitles from video and audio on the Mac – locally, with speaker names | Local Transcriber</title>
+  <meta name="description" content="Create SRT subtitles from video and audio files on the Mac: recognized locally with Whisper, every subtitle with the speaker’s name, no upload and no account. Free and open source.">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Local Transcriber">
+  <meta property="og:title" content="Subtitles from video and audio on the Mac – locally, with speaker names">
+  <meta property="og:description" content="SRT subtitles with speaker names, created locally on the Mac – free and open source.">
+  <meta property="og:url" content="https://transcriber.teconomix.net/en/subtitles-mac.html">
+  <meta property="og:image" content="https://transcriber.teconomix.net/assets/og-en.png">
+  <meta property="og:locale" content="en_US">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="https://transcriber.teconomix.net/en/subtitles-mac.html">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css?v=0.17">
+  <link rel="alternate" hreflang="de" href="https://transcriber.teconomix.net/de/untertitel-mac.html">
+  <link rel="alternate" hreflang="en" href="https://transcriber.teconomix.net/en/subtitles-mac.html">
+  <script src="../script.js?v=0.17" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="../assets/icon.svg" alt="" width="28" height="28">Local Transcriber</a>
+    <nav class="nav" aria-label="Main navigation"><a class="opt" href="./?k=seo-srt-en">Home</a><a class="lang" href="../de/untertitel-mac.html" hreflang="de" lang="de">Deutsch</a></nav>
+  </div>
+</header>
+
+<main class="legal article wrap">
+  <h1>Subtitles from video and audio on the Mac – locally, with speaker names</h1>
+  <p class="article-lead">A recorded talk, an interview for the website, a screen recording for the team: subtitles make it accessible and searchable. Local Transcriber creates an SRT file on the Mac itself – Whisper recognizes the speech, pyannote separates the speakers, and every subtitle says who is speaking. The video never leaves the computer.</p>
+
+  <h2>What you get</h2>
+  <ul>
+    <li><strong>An <code>.srt</code> file next to the video</strong>, with the same name – video players, editing programs and video platforms read this format.</li>
+    <li><strong>Speaker names in every subtitle</strong> (“Anna: …”). Name a voice once and Transcriber recognizes it in later recordings; unknown voices appear as “Speaker A”, “Speaker B”.</li>
+    <li><strong>Short subtitles:</strong> at most about seven seconds and around 80 characters each, a new subtitle when the speaker changes. The timing comes from Whisper’s word timestamps.</li>
+    <li><strong>The transcript as well:</strong> a readable text file with timestamps and a complete JSON file are written alongside.</li>
+    <li><strong>Many formats:</strong> MP4, MOV, M4V, MKV, WebM and the usual audio formats – everything ffmpeg can read.</li>
+    <li><strong>About 100 languages</strong> (those Whisper knows); widely spoken languages work best.</li>
+  </ul>
+
+  <h2>How to do it</h2>
+  <p>Subtitles are switched on in the command line – the panel has no switch for them yet. For a single video, in Terminal:</p>
+  <div class="cmd">
+    <pre id="srt-cmd">~/.local/bin/transcriber transcribe ~/Movies/talk.mp4 --srt</pre>
+    <button class="copy-btn" type="button" data-copied="Copied" data-copy="srt-cmd" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+      <span aria-live="polite">Copy</span>
+    </button>
+  </div>
+  <p><code>--language en</code> sets the language, <code>--speakers 2</code> the number of people, <code>--out FOLDER</code> another output folder. To get subtitles every time – also for files you transcribe from the panel or drop into <code>~/Transcriber</code> – add <code>"srt"</code> to the formats in <code>~/.local/share/transcriber/config.json</code>: <code>{"formats": ["md", "json", "srt"]}</code>.</p>
+
+  <h2>Honestly: the limits</h2>
+  <ul>
+    <li><strong>No switch in the app yet</strong> – command line or configuration file, as described above.</li>
+    <li>The speaker name is always in front of the text. If you don’t want it, remove it in your editing program.</li>
+    <li>No translation and no burned-in subtitles: the SRT contains the spoken language, and the video file stays unchanged.</li>
+    <li>Recognition makes mistakes, especially with names and technical terms – the glossary fixes recurring ones. Read the subtitles before publishing.</li>
+    <li>Apple Silicon Macs only (M1 or newer), macOS 14 or newer.</li>
+  </ul>
+
+  <h2>More than subtitles</h2>
+  <p>The same tool records meetings and calls, recognizes who said what and, if you want, turns it into minutes – see <a href="transcribe-interviews.html">Transcribe interviews</a> and <a href="speaker-recognition-mac.html">Speaker recognition on the Mac</a>.</p>
+
+  <h2>Install</h2>
+  <p>Open Terminal (<kbd>⌘</kbd> + <kbd>Space</kbd>, “Terminal”) and paste – the installer does the rest in about ten minutes.</p>
+  <div class="cmd">
+    <pre id="install-cmd-a">curl -fsSL https://transcriber.teconomix.net/k/seo-srt-en/install.sh | bash</pre>
+    <button class="copy-btn" type="button" data-copied="Copied" data-copy="install-cmd-a" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>
+      <span aria-live="polite">Copy</span>
+    </button>
+  </div>
+  <p>Or with Homebrew: <code>brew install --cask teconomix/tap/local-transcriber</code>. Guide with pictures and an 80-second video: <a href="./?k=seo-srt-en#installation">home page</a>. Source code: open source (MIT).</p>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>Local Transcriber · Open source (MIT) · no warranty</span>
+    <nav aria-label="Legal and links">
+      <a href="legal-notice.html">Legal notice</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="counseling.html">For counseling &amp; supervision</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

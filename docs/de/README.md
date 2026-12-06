@@ -10,14 +10,16 @@ kein Abo, kein Lizenzserver, kein Audio, das den Rechner verlässt.
 
 [![Demo-Video (80 s) auf der Website](https://transcriber.teconomix.net/assets/video/poster-de.jpg)](https://transcriber.teconomix.net/de/?k=github)
 
-```bash
-curl -fsSL https://transcriber.teconomix.net/k/github/install.sh | bash
-```
-
-Oder mit Homebrew (Updates dann mit `brew upgrade`):
+Mit Homebrew (Updates dann mit `brew upgrade`):
 
 ```bash
 brew install --cask teconomix/tap/local-transcriber
+```
+
+Oder ohne Homebrew, im Terminal:
+
+```bash
+curl -fsSL https://transcriber.teconomix.net/k/github/install.sh | bash
 ```
 
 Apple Silicon, macOS 14 oder neuer. Fragen: [Diskussionen](https://github.com/teconomix/local-transcriber/discussions).
